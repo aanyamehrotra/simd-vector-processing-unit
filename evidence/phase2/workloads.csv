@@ -1,0 +1,3 @@
+workload,vectors,elements,simd_cycles,scalar_cycles
+resident_chain,64,256,191,383
+host_loaded,64,256,319,511

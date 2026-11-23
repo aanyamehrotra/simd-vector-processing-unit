@@ -1,6 +1,27 @@
 # SIMD Vector Processing Unit
 
-Four parallel 8-bit lanes execute a shared operation on 32-bit vectors. The project includes a one-ALU scalar baseline, six self-checking testbenches, an IEEE conference-format Phase I report and reproducible FPGA evaluation.
+Four parallel 8-bit lanes execute a shared operation on 32-bit vectors. The project includes a one-ALU scalar baseline, seven self-checking testbenches, and reproducible FPGA evaluation.
+
+## Phase II final submission
+
+- [Final IEEE report (PDF)](report/Phase_II_IEEE_Report.pdf)
+- [IEEEtran report source](report/phase2.tex)
+- [Evaluation and individual contributions](docs/phase2.md)
+- [Workload results](evidence/phase2/workloads.csv), [routing seed results](evidence/phase2/timing.csv), and [measured resources and timing](evidence/phase2/results.json)
+- [Raw tool logs and directed waveform](evidence/phase2/raw_evidence.zip)
+- [GitHub Actions build of the report and evidence](https://github.com/aanyamehrotra/simd-vector-processing-unit/actions/runs/45222586181)
+
+| Matched workload | Vectors | SIMD cycles | Scalar cycles | Common-clock speed-up |
+|---|---:|---:|---:|---:|
+| Independent resident | 16 | 47 | 95 | 2.021x |
+| Resident dependency chain | 64 | 191 | 383 | 2.005x |
+| Host-loaded | 64 | 319 | 511 | 1.602x |
+
+The Lattice iCE40 HX8K CT256 sweep used the same 25 MHz constraint and five seeds for each design. It mapped **427 SIMD LUT4 cells and 346 scalar LUT4 cells**. The median routed internal clock estimates were **115.67 MHz and 87.11 MHz**, with maxima of **119.95 MHz and 92.05 MHz**, respectively. These figures describe internal FPGA timing with automatic pin placement. See the final report for utilization, clock ranges, and workload boundaries.
+
+Build the Phase II report and evidence with:
+
+    python3 scripts/build_phase2.py
 
 ## Phase I submission
 
@@ -38,9 +59,9 @@ Install Icarus Verilog and a Bash shell. From the repository root:
 bash scripts/run_simulation.sh
 ~~~
 
-Expected results: all six benches print PASS; ALU 524,317 checks, SIMD 1,678 checks, scalar 2,503 checks; 25 matched benchmark batches covering 400 vectors per architecture. Results and logs are written under build/; the benchmark also emits performance.csv. VCD files can be opened in GTKWave.
+All seven benches print PASS. The ALU, SIMD integration and scalar integration benches report 524,317, 1,678 and 2,503 checks, respectively. The original benchmark checks 400 vector completions per architecture and writes performance.csv. The Phase II benchmark checks another 128 per architecture and writes build/phase2_workloads.csv. Simulation logs are under build/. Open the VCD files in GTKWave.
 
-## Performance
+## Phase I performance baseline
 
 For each matched batch of 16 resident-vector instructions (64 element operations):
 
@@ -53,7 +74,7 @@ For each matched batch of 16 resident-vector instructions (64 element operations
 
 Measured compute batch speed-up is **95/47 = 2.021277x**, excluding loading, inspection and external memory. Single-instruction latency improvement is 2.5x. These are separate metrics; four lanes do not imply a measured 4x application speed-up.
 
-## Rebuild the report and FPGA evidence
+## Rebuild the archived Phase I report and FPGA evidence
 
 The Phase I workflow installs the required tools and runs:
 
@@ -82,8 +103,9 @@ The committed evidence is a snapshot of a recorded build. Rebuilding can change 
 | Path | Purpose |
 |---|---|
 | rtl/ | Five modules: lane ALU, vector storage/control, SIMD and scalar top levels |
-| tb/ | Six self-checking component, integration and performance benches |
+| tb/ | Seven self-checking component, integration and performance benches |
 | scripts/run_simulation.sh | Reproducible simulation commands |
+| scripts/build_phase2.py | Phase II simulation, FPGA timing sweep, waveform and report |
 | scripts/build_phase1.sh | Full simulation, synthesis, routing and report build |
 | scripts/collect_evidence.py | Parse actual VCD/netlists/timing logs into figures and metrics |
 | report/ | IEEE report PDF, source and measured table |

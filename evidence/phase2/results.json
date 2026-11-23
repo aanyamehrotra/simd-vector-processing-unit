@@ -1,0 +1,304 @@
+{
+  "target": {
+    "device": "Lattice iCE40 HX8K",
+    "package": "CT256",
+    "requested_clock_mhz": 25,
+    "pin_placement": "automatic",
+    "external_io_delay_constraints": false
+  },
+  "simulation": {
+    "testbenches": [
+      "alu_lane",
+      "vector_control",
+      "vector_regfile",
+      "simd_top",
+      "scalar_top",
+      "performance",
+      "phase2"
+    ],
+    "alu_checks": 524317,
+    "simd_checks": 1678,
+    "scalar_checks": 2503,
+    "independent_batches": 25,
+    "independent_vectors_per_design": 400,
+    "independent_batch": {
+      "vectors": 16,
+      "simd_latency_cycles": 2,
+      "scalar_latency_cycles": 5,
+      "simd_batch_cycles": 47,
+      "scalar_batch_cycles": 95,
+      "elements": 64
+    },
+    "phase2_workloads": {
+      "resident_chain": {
+        "vectors": 64,
+        "elements": 256,
+        "simd_cycles": 191,
+        "scalar_cycles": 383
+      },
+      "host_loaded": {
+        "vectors": 64,
+        "elements": 256,
+        "simd_cycles": 319,
+        "scalar_cycles": 511
+      }
+    },
+    "resident_final_accumulator_hex": "7f90ff59"
+  },
+  "waveform": {
+    "source": "tb_simd_top.vcd",
+    "sha256": "a04de7236e123d62cfe296fa6fc7860e7b42191c58ca1a16c48a929f8c2445fd",
+    "accept_ns": 95.0,
+    "done_ns": 115.0,
+    "inspect_ns": 120.0,
+    "result_hex": "0000ff08",
+    "lanes_low_to_high": [
+      8,
+      255,
+      0,
+      0
+    ]
+  },
+  "fpga": {
+    "simd_top": {
+      "mapped": {
+        "lut4": 427,
+        "flip_flops": 201,
+        "carry": 88,
+        "bram": 0
+      },
+      "routes": [
+        {
+          "seed": 1,
+          "routed_internal_fmax_mhz": 114.1,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 600,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 2,
+          "routed_internal_fmax_mhz": 118.26,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 600,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 3,
+          "routed_internal_fmax_mhz": 119.95,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 600,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 4,
+          "routed_internal_fmax_mhz": 115.67,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 600,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 5,
+          "routed_internal_fmax_mhz": 113.92,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 600,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        }
+      ]
+    },
+    "scalar_top": {
+      "mapped": {
+        "lut4": 346,
+        "flip_flops": 234,
+        "carry": 23,
+        "bram": 0
+      },
+      "routes": [
+        {
+          "seed": 1,
+          "routed_internal_fmax_mhz": 85.59,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 518,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 2,
+          "routed_internal_fmax_mhz": 89.45,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 518,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 3,
+          "routed_internal_fmax_mhz": 87.11,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 518,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 4,
+          "routed_internal_fmax_mhz": 84.43,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 518,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        },
+        {
+          "seed": 5,
+          "routed_internal_fmax_mhz": 92.05,
+          "packed": {
+            "ICESTORM_LC": {
+              "used": 518,
+              "available": 7680
+            },
+            "ICESTORM_RAM": {
+              "used": 0,
+              "available": 32
+            },
+            "SB_IO": {
+              "used": 83,
+              "available": 256
+            },
+            "SB_GB": {
+              "used": 8,
+              "available": 8
+            }
+          }
+        }
+      ]
+    }
+  }
+}
