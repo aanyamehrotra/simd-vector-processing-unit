@@ -1,8 +1,13 @@
 \documentclass[conference]{IEEEtran}
 \usepackage[T1]{fontenc}
-\usepackage{amsmath,booktabs,graphicx,tikz,url}
+\usepackage{amsmath,booktabs,tikz,url}
 \usetikzlibrary{arrows.meta,positioning}
 \usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={A Four Lane SIMD Vector Processing Unit},
+  pdfauthor={Aanya Mehrotra, Vachan Gupta, Aditya Srivastava, Abhay},
+  pdfsubject={Phase II Final Design and FPGA Evaluation}
+}
 \input{phase2_metrics.tex}
 
 \title{A Four Lane SIMD Vector Processing Unit\\Final Design and FPGA Evaluation}
@@ -53,7 +58,7 @@ Four 32-bit registers hold operand and destination vectors. Lane $i$ occupies bi
 \draw[->] (rf) -- (cap);
 \draw[->] (host.east) -| (ctrl.north);
 \draw[->] (ctrl.east) -- ++(3mm,0) |- (out.east);
-\draw[->] (out.west) -- ++(-7mm,0) |- (rf.west);
+\draw[->] (out.west) -- ([xshift=-3mm]l0.west |- out.west) |- (rf.west);
 \foreach \l in {l0,l1,l2,l3} {
     \draw[->] (cap) -- (\l);
     \draw[->] (\l) -- (out);
@@ -92,12 +97,12 @@ For SIMD, edge E0 captures the instruction and moves the controller from IDLE to
 \subsection{Functional Verification}
 Seven self-checking Icarus Verilog testbenches passed~\cite{icarus}. The ALU test covers every possible pair of input bytes for every opcode, including the reserved encodings. It adds 29 directed cases for a total of \AluChecks{} checks. Register-file and controller benches test the components separately. The integrated SIMD and scalar benches pass \SimdChecks{} and \ScalarChecks{} checks, covering operand capture, distinct lane values, in-place writes, host arbitration, and reset. The scalar bench also resets the design during each element cycle and writeback.
 
-The directed ADD trace in Fig.~\ref{fig:wave} shows operands \texttt{FF800003} and \texttt{0180FF05}. Lanes 0 to 3 produce \texttt{08}, \texttt{FF}, \texttt{00}, and \texttt{00}, giving \texttt{0000FF08}. The high byte wraps from 255 plus 1 to zero. Acceptance at 95 ns and completion at 115 ns are two periods apart. The figure comes from the repository's recorded Icarus VCD for this test.
+The directed ADD uses operands \texttt{FF800003} and \texttt{0180FF05}. Lanes 0 to 3 produce \texttt{08}, \texttt{FF}, \texttt{00}, and \texttt{00}, giving \texttt{0000FF08}. The high byte wraps from 255 plus 1 to zero. Fig.~\ref{fig:wave} plots the control signals from the Icarus waveform. Acceptance at 95 ns and completion at 115 ns are two periods apart.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{simd_add_waveform.pdf}
-\caption{Directed ADD waveform. Vertical markers show acceptance and writeback. Lane and vector values are hexadecimal.}
+\input{phase2_waveform.tex}
+\caption{The directed ADD accepts on the 95 ns rising edge. Write enable is high before the 115 ns writeback edge, which commits \texttt{0000FF08} and pulses done.}
 \label{fig:wave}
 \end{figure*}
 

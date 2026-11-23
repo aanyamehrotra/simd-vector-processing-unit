@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -88,6 +89,87 @@ def simulation_results():
         "independent_batch": fixed,
         "phase2_workloads": workloads,
         "resident_final_accumulator_hex": accumulator,
+    }
+
+
+def directed_waveform():
+    """Verify the first ADD in the integration VCD and draw its actual transitions."""
+    trace = ROOT / "tb_simd_top.vcd"
+    digits = trace.read_bytes()
+    header, values = digits.decode("ascii").split("$enddefinitions $end", 1)
+    if not re.search(r"\$timescale\s+1ps\s+\$end", header):
+        raise ValueError("Expected picosecond timestamps")
+    scope, ids = [], {}
+    for entry in header.splitlines():
+        parts = entry.split()
+        if not parts:
+            continue
+        if parts[0] == "$scope":
+            scope.append(parts[2])
+        elif parts[0] == "$upscope":
+            scope.pop()
+        elif parts[0] == "$var":
+            ids[".".join(scope + [parts[4]])] = parts[3]
+
+    prefix = "tb_simd_top."
+    controls = ("clk", "start", "busy", "done", "dut.writeback")
+    lanes = [f"dut.lanes[{i}].alu.result" for i in range(4)]
+    events = {ids[prefix + sig]: [] for sig in (*controls, "host_read_data", *lanes)}
+    time = 0
+    for entry in map(str.strip, values.splitlines()):
+        if entry.startswith("#"):
+            time = int(entry[1:])
+        elif entry[:1] in ("b", "B"):
+            value, code = entry[1:].split()
+            if code in events:
+                events[code].append((time, value))
+        elif entry[:1] in ("0", "1", "x", "z") and entry[1:] in events:
+            events[entry[1:]].append((time, entry[0]))
+
+    def changes(signal):
+        return events[ids[prefix + signal]]
+
+    def at(signal, time):
+        return next(value for edge, value in reversed(changes(signal)) if edge <= time)
+
+    accept = next(time for time, value in changes("busy") if value == "1")
+    done = next(time for time, value in changes("done") if value == "1")
+    lane_values = [int(at(lane, accept), 2) for lane in lanes]
+    inspect = done + 5000  # The bench selects the destination on the next falling edge.
+    if ((accept, done) != (95000, 115000) or lane_values != [8, 255, 0, 0]
+            or at("dut.writeback", done - 1) != "1" or at("dut.writeback", done) != "0"
+            or int(at("host_read_data", inspect), 2) != 0x0000FF08):
+        raise ValueError("The first ADD waveform does not match the directed test")
+    span_start, span_end = accept - 10000, done + 15000
+    width = (span_end - span_start) / 1000
+
+    lines = [r"\begin{tikzpicture}[x=2.35mm,y=5.4mm,every node/.style={font=\scriptsize}]"]
+    for edge in range(span_start + 5000, span_end + 1, 10000):
+        x = (edge - span_start) / 1000
+        lines.extend([rf"\draw[gray!25] ({x:g},-0.5) -- ({x:g},4.55);",
+                      rf"\node[below] at ({x:g},-0.55) {{{edge // 1000}}};"])
+    for edge, label in ((accept, "Acceptance"), (done, "Writeback and done")):
+        x = (edge - span_start) / 1000
+        lines.extend([rf"\draw[gray,densely dashed] ({x:g},-0.5) -- ({x:g},4.75);",
+                      rf"\node[above] at ({x:g},4.72) {{{label}}};"])
+    for i, signal in enumerate(controls):
+        y = 4 - i
+        label = "write enable" if signal == "dut.writeback" else signal
+        lines.append(rf"\node[left] at (-0.2,{y:g}) {{{label}}};")
+        edges = [(span_start, at(signal, span_start))]
+        edges.extend((t, v) for t, v in changes(signal) if span_start < t < span_end)
+        edges.append((span_end, edges[-1][1]))
+        step = " -| ".join(f"({(t - span_start) / 1000:g},{y + (int(v) * 2 - 1) * 0.23:g})"
+                           for t, v in edges)
+        lines.append(rf"\draw[semithick] {step};")
+    lines.extend([rf"\draw[thin] (0,-0.55) -- ({width:g},-0.55);",
+                  rf"\node[below] at ({width / 2:g},-1.08) {{Time (ns)}};",
+                  r"\end{tikzpicture}"])
+    (OUT / "phase2_waveform.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {
+        "source": trace.name, "sha256": hashlib.sha256(digits).hexdigest(),
+        "accept_ns": accept / 1000, "done_ns": done / 1000, "inspect_ns": inspect / 1000,
+        "result_hex": "0000ff08", "lanes_low_to_high": lane_values,
     }
 
 
@@ -180,15 +262,11 @@ def write_tex(sim, fpga):
     (OUT / "phase2_metrics.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def render(engine):
+def render():
     shutil.copyfile(ROOT / "report" / "phase2.tex", OUT / "phase2.tex")
-    shutil.copyfile(ROOT / "evidence" / "simd_add_waveform.pdf", OUT / "simd_add_waveform.pdf")
-    if engine == "tectonic":
-        run(["tectonic", "--keep-logs", "phase2.tex"], OUT / "report_compile.log", cwd=OUT)
-    else:
-        for attempt in range(2):
-            run(["pdflatex", "-halt-on-error", "-interaction=nonstopmode", "phase2.tex"],
-                OUT / "report_compile.log", cwd=OUT, append=bool(attempt))
+    for attempt in range(2):
+        run(["pdflatex", "-halt-on-error", "-interaction=nonstopmode", "phase2.tex"],
+            OUT / "report_compile.log", cwd=OUT, append=bool(attempt))
     log = (OUT / "phase2.log").read_text(encoding="utf-8", errors="replace")
     if re.search(r"Overfull|undefined references|Citation .* undefined", log):
         raise ValueError(f"Inspect LaTeX warnings in {OUT / 'phase2.log'}")
@@ -197,12 +275,12 @@ def render(engine):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine", choices=("pdflatex", "tectonic"), default="pdflatex")
     parser.add_argument("--measure-only", action="store_true", help="Skip PDF compilation")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     simulate()
     sim = simulation_results()
+    waveform = directed_waveform()
     fpga = {top: route(top) for top in TOPS}
     for index, tool in enumerate((["iverilog", "-V"], ["yosys", "-V"], ["nextpnr-ice40", "--version"])):
         run(tool, OUT / "tool_versions.txt", append=bool(index))
@@ -212,13 +290,14 @@ def main():
             "pin_placement": "automatic", "external_io_delay_constraints": False,
         },
         "simulation": sim,
+        "waveform": waveform,
         "fpga": fpga,
     }
     (OUT / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     write_timing_csv(fpga)
     write_tex(sim, fpga)
     if not args.measure_only:
-        render(args.engine)
+        render()
     print(f"PASS Phase II build. Results in {OUT}.")
 
 

@@ -10,7 +10,6 @@ on:
       - scripts/build_phase2.py
       - report/phase2.tex
       - report/Phase_II_IEEE_Report.pdf
-      - evidence/simd_add_waveform.pdf
   pull_request:
     paths:
       - .github/workflows/phase2.yml
@@ -18,7 +17,6 @@ on:
       - tb/**
       - scripts/build_phase2.py
       - report/phase2.tex
-      - evidence/simd_add_waveform.pdf
   workflow_dispatch:
 
 permissions:
@@ -41,9 +39,20 @@ jobs:
           pdf=build/phase2/Phase_II_IEEE_Report.pdf
           pdftotext "$pdf" build/phase2/report_text.txt
           pdftoppm -r 100 -png "$pdf" build/phase2/report_page
-          for section in 'Abstract' 'LITERATURE REVIEW' 'PROPOSED SOLUTION' 'RESULTS AND DISCUSSION' 'INDIVIDUAL CONTRIBUTIONS' 'CONCLUSION' 'REFERENCES'; do
-            grep -qi "$section" build/phase2/report_text.txt
-          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          def letters(text):
+              return re.sub(r"[^A-Z]", "", text.upper())
+
+          body = letters(Path("build/phase2/report_text.txt").read_text())
+          sections = ("Abstract", "Literature Review", "Proposed Solution", "Results and Discussion",
+                      "Individual Contributions", "Conclusion", "References")
+          missing = [section for section in sections if letters(section) not in body]
+          if missing:
+              raise SystemExit("Missing report sections: " + ", ".join(missing))
+          PY
       - uses: actions/upload-artifact@v5
         if: always()
         with:
@@ -54,6 +63,7 @@ jobs:
             build/phase2/results.json
             build/phase2/tool_versions.txt
             build/phase2/phase2_metrics.tex
+            build/phase2/phase2_waveform.tex
             build/phase2/Phase_II_IEEE_Report.pdf
             build/phase2/report_page-*.png
             build/phase2/report_text.txt
