@@ -1,0 +1,190 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,graphicx,tikz,url}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\input{phase2_metrics.tex}
+
+\title{A Four Lane SIMD Vector Processing Unit\\Final Design and FPGA Evaluation}
+\author{\IEEEauthorblockN{Aanya Mehrotra \quad Vachan Gupta \quad Aditya Srivastava \quad Abhay}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project implements a single-instruction, multiple-data (SIMD) processing unit in Verilog. Four 8-bit lanes perform addition, subtraction, bitwise AND, bitwise OR, or unsigned less-than on packed 32-bit vectors. A scalar baseline uses the same register file and host protocol and executes the four elements sequentially. Seven self-checking testbenches cover the lane ALU, storage, control, integrated designs, and matched workloads. At a common clock, SIMD takes \IndependentSimd{} versus \IndependentScalar{} cycles for 16 independent resident vectors, \ChainSimd{} versus \ChainScalar{} for a 64-vector dependency chain, and \HostSimd{} versus \HostScalar{} for 64 vectors with host operand loads included. On a Lattice iCE40 HX8K, the SIMD and scalar implementations map to \SimdLuts{} and \ScalarLuts{} four-input LUTs. Across five routing seeds, median internal clock estimates are \SimdMedian{} and \ScalarMedian{} MHz. Including the operand loads reduces the measured speed-up to \HostSpeedup{} in the host-loaded workload.
+\end{abstract}
+
+\begin{IEEEkeywords}
+SIMD, data-level parallelism, FPGA, Verilog, vector processing, verification
+\end{IEEEkeywords}
+
+\section{Introduction}
+Many array kernels perform one operation on several independent elements. A SIMD processor executes those operations concurrently by broadcasting one opcode to several ALUs. This project measures that benefit in a processing unit with a small register file, a start/busy/done protocol, and a shared writeback stage. The scalar comparison measures the effect of replacing four ALUs with one time-multiplexed ALU in this design.
+
+The final evaluation adds a dependency chain and a workload with operand transfers to the original benchmark of independent resident instructions. It also repeats placement and routing with five seeds so the reported clock estimate reflects implementation variability.
+
+\section{Literature Review}
+Flynn's taxonomy identifies SIMD by one instruction stream operating on multiple data streams~\cite{flynn}. The unit implements this arrangement through four physical lanes with separate operand slices and a shared operation selector. The RISC-V V extension illustrates how vector registers and per-element integer arithmetic fit within a processor ISA~\cite{riscv}. It also specifies vector-length configuration and masking. Here four fixed-width lanes and a host-driven interface make the issue schedule and data movement visible in a compact prototype.
+
+Shah \emph{et al.} describe the Yosys and nextpnr toolchain, which separates logic synthesis from placement and routing~\cite{flow}. Mapped LUT and flip-flop counts measure hardware cost, while routing estimates the delay of paths between implemented cells. Workload timing is a separate question. Register reuse and host-interface traffic affect the cycles a caller observes. Matching the opcode and input sequences on both designs allows these effects to be measured without changing the work performed.
+
+\section{Proposed Solution}
+\subsection{Data Representation and Datapath}
+Four 32-bit registers hold operand and destination vectors. Lane $i$ occupies bits $[8i+7:8i]$. Two combinational reads select the source vectors. At acceptance the unit captures both source values, a three-bit opcode, and a two-bit destination. Each SIMD ALU receives a separate byte from each operand and drives the corresponding result slice. A multiplexed synchronous write port selects either host data or the assembled result. Fig.~\ref{fig:arch} shows the data and control paths.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize}, >=Latex,
+  box/.style={draw, minimum height=5.5mm, align=center},
+  lane/.style={box, minimum width=13mm}, node distance=4mm
+]
+\node[box] (host) {Host load, read, start};
+\node[box,below=of host] (rf) {Vector register file\\4 registers $\times$ 32 bits};
+\node[box,below=of rf] (cap) {Capture A, B, opcode and destination};
+\node[lane,below=7mm of cap,xshift=-24mm] (l0) {ALU 0\\$[7:0]$};
+\node[lane,right=3mm of l0] (l1) {ALU 1\\$[15:8]$};
+\node[lane,right=3mm of l1] (l2) {ALU 2\\$[23:16]$};
+\node[lane,right=3mm of l2] (l3) {ALU 3\\$[31:24]$};
+\node[box,below=22mm of cap] (out) {Result packing and write-port MUX};
+\node[box,right=6mm of rf] (ctrl) {Control\\start, busy, done};
+\draw[->] (host) -- (rf);
+\draw[->] (rf) -- (cap);
+\draw[->] (host.east) -| (ctrl.north);
+\draw[->] (ctrl.east) -- ++(3mm,0) |- (out.east);
+\draw[->] (out.west) -- ++(-7mm,0) |- (rf.west);
+\foreach \l in {l0,l1,l2,l3} {
+    \draw[->] (cap) -- (\l);
+    \draw[->] (\l) -- (out);
+}
+\end{tikzpicture}
+\caption{SIMD datapath and control. The assembled vector returns to the register file through its synchronous write port.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[t]
+\caption{Lane Opcode and Result}
+\label{tab:opcodes}
+\centering\small
+\begin{tabular}{cll}
+\toprule
+Opcode & Operation & Eight-bit result\\
+\midrule
+000 & ADD & $(a+b) \bmod 256$\\
+001 & SUB & $(a-b) \bmod 256$\\
+010 & AND & Bitwise $a$ AND $b$\\
+011 & OR & Bitwise $a$ OR $b$\\
+100 & LTU & 1 if $a<b$ unsigned, else 0\\
+101--111 & Reserved & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The lane operations are listed in Table~\ref{tab:opcodes}. Arithmetic wraparound stays within each byte. An instruction can use its destination register as a source because the source values are captured before writeback.
+
+\subsection{Control and Scalar Baseline}
+Synchronous reset clears vector storage and cancels in-flight work. A rising edge with start asserted and the unit idle accepts an instruction. Start takes priority over a simultaneous host write. Requests and host writes during busy are discarded. The inspection output shares read port A, so the host keeps start low when reading the selected register. A start held high through the next idle acceptance edge issues another instruction.
+
+For SIMD, edge E0 captures the instruction and moves the controller from IDLE to EXECUTE. E1 advances to WRITEBACK. E2 commits all four results together, returns to IDLE, and pulses done. The earliest next acceptance is E3. For the scalar baseline, E0 likewise captures the instruction. A lane multiplexer presents elements 0 through 3 to the shared ALU on E1 through E4. E5 writes the collected vector and pulses done. The next request can enter on E6. SIMD and scalar therefore sustain $4/3$ and $4/6$ resident element operations per cycle, respectively.
+
+\section{Results and Discussion}
+\subsection{Functional Verification}
+Seven self-checking Icarus Verilog testbenches passed~\cite{icarus}. The ALU test covers every possible pair of input bytes for every opcode, including the reserved encodings. It adds 29 directed cases for a total of \AluChecks{} checks. Register-file and controller benches test the components separately. The integrated SIMD and scalar benches pass \SimdChecks{} and \ScalarChecks{} checks, covering operand capture, distinct lane values, in-place writes, host arbitration, and reset. The scalar bench also resets the design during each element cycle and writeback.
+
+The directed ADD trace in Fig.~\ref{fig:wave} shows operands \texttt{FF800003} and \texttt{0180FF05}. Lanes 0 to 3 produce \texttt{08}, \texttt{FF}, \texttt{00}, and \texttt{00}, giving \texttt{0000FF08}. The high byte wraps from 255 plus 1 to zero. Acceptance at 95 ns and completion at 115 ns are two periods apart. The figure comes from the repository's recorded Icarus VCD for this test.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.80\textwidth]{simd_add_waveform.pdf}
+\caption{Directed ADD waveform. Vertical markers show acceptance and writeback. Lane and vector values are hexadecimal.}
+\label{fig:wave}
+\end{figure*}
+
+\subsection{Matched Workloads}
+The independent workload exercises five operand pairs across the five supported operations. Each of the 25 trials issues 16 instructions on preloaded sources, for 400 vector completions per architecture. Measurement starts at first acceptance.
+
+The dependency chain loads an accumulator and three constants. Each of its 64 instructions updates the accumulator in place, rotates through the constants, and cycles through the five opcodes. The next instruction reads the preceding committed result. Timing starts at first acceptance. The host-loaded workload writes two new operands per instruction through the host port, uses 64 input pairs with the same opcode schedule, and starts timing at the first operand write. Both workloads end at final completion. Every one of the 128 new vector results per design is checked against an independent byte-wise testbench model.
+
+\begin{table}[t]
+\caption{Measured Batch Cycles and Common Clock Speed-Up}
+\label{tab:cycles}
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Workload & Vectors & SIMD & Scalar & Speed-up\\
+\midrule
+Independent resident & 16 & \IndependentSimd & \IndependentScalar & $\IndependentSpeedup\times$\\
+Resident chain & 64 & \ChainSimd & \ChainScalar & $\ChainSpeedup\times$\\
+Host-loaded & 64 & \HostSimd & \HostScalar & $\HostSpeedup\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For latency $L$ and $N$ vectors, a resident batch consumes $(L+1)N-1$ rising-edge intervals. The host-loaded schedule adds two writes per vector and consumes $(L+3)N-1$ intervals. Table~\ref{tab:cycles} reports the observed cycles. The dependency chain maintains the independent issue interval because the prior result has committed at the next acceptance edge. Including the two common transfer cycles per instruction reduces the speed-up. At a common 25 MHz reference clock, the resident issue intervals imply steady-state throughputs of 33.33 and 16.67 million element operations per second. These rates cover resident computation. External memory, software, and board I/O delay are outside the benchmark.
+
+\subsection{FPGA Utilization and Routed Timing}
+Yosys synthesized both top levels and nextpnr routed each for the Lattice iCE40 HX8K in the CT256 package~\cite{flow,lattice}. Both used a 25 MHz target, automatic I/O placement, and seeds 1 through 5. Table~\ref{tab:area} gives mapped primitive counts and packed logic cells. Replicating the ALUs increases LUT and carry demand. The scalar design stores partial results and selects one byte at a time, adding state and multiplexing even with a single ALU. Both designs implement the register file without block RAM.
+
+\begin{table}[t]
+\caption{Resource Utilization on iCE40 HX8K}
+\label{tab:area}
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Resource & SIMD & Scalar\\
+\midrule
+Mapped LUT4 cells & \SimdLuts & \ScalarLuts\\
+Mapped flip-flop cells & \SimdFfs & \ScalarFfs\\
+Mapped carry cells & \SimdCarry & \ScalarCarry\\
+Mapped block RAM cells & \SimdRam & \ScalarRam\\
+Packed logic cells (of 7680) & \SimdPacked & \ScalarPacked\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Routed Internal Clock Estimates in MHz}
+\label{tab:freq}
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Routing seed & SIMD & Scalar\\
+\midrule
+\TimingRows
+\midrule
+Median & \SimdMedian & \ScalarMedian\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:freq} uses the final routed clock result for each seed. SIMD spans \SimdMin{}--\SimdMax{} MHz and scalar spans \ScalarMin{}--\ScalarMax{} MHz. These results estimate the internal register-to-register clock limit on one device and tool configuration. The implementation has no board pinout or external input/output delay constraints. Physical board operation, configured I/O timing, and power remain unmeasured.
+
+\section{Individual Contributions}
+\textbf{Vachan Gupta} developed the lane ALU and directed and exhaustive verification (\texttt{54ab4fe}). \textbf{Aditya Srivastava} implemented the vector register file and controller and their testbenches (\texttt{b5bb333}). \textbf{Aanya Mehrotra} integrated the SIMD datapath, added integration verification, and documented the architecture (\texttt{d949f49}, \texttt{f58db9b}, \texttt{5da48b8}). \textbf{Abhay} contributed the scalar baseline, scalar integration tests, matched workload benchmark, and simulation workflow (\texttt{b951f98}, \texttt{b9873df}, \texttt{a53ccdf}, \texttt{c1dc018}).
+
+The repository retains the original contributor history~\cite{repo}. ChatGPT assisted prototype integration, baseline development, testing, and documentation. The Phase II workload tests, FPGA evaluation automation, and report were prepared with Codex assistance through the repository owner's authorized session.
+
+\section{Conclusion}
+Four parallel lanes correctly execute all five required operations and produce verified results for independent, dependent, and host-loaded workloads. At a common clock, the resident workloads deliver approximately twofold compute speed-up. Loading both operands through the host interface reduces the gain to \HostSpeedup{} times for 64 vectors. The routed FPGA builds show the trade-off between greater LUT and carry demand and a higher internal clock estimate for this target. The repository provides synthesizable RTL, self-checking tests, raw logs, timing data, and the IEEEtran source.
+
+\begin{thebibliography}{6}
+\bibitem{flynn}
+M. J. Flynn, \textquotedblleft Some computer organizations and their effectiveness,\textquotedblright\ \emph{IEEE Trans. Comput.}, vol. C-21, no. 9, pp. 948--960, Sep. 1972, doi: 10.1109/TC.1972.5009071.
+
+\bibitem{riscv}
+RISC-V International, \textquotedblleft V standard extension for vector operations, version 1.0,\textquotedblright\ \emph{The RISC-V Instruction Set Manual}. [Online]. Available: \url{https://docs.riscv.org/reference/isa/unpriv/v-st-ext}
+
+\bibitem{flow}
+D. Shah, E. Hung, C. Wolf, S. Bazanski, D. Gisselquist, and M. Milanovi\'c, \textquotedblleft Yosys+nextpnr: An open source framework from Verilog to bitstream for commercial FPGAs,\textquotedblright\ in \emph{Proc. IEEE 27th Annu. Int. Symp. Field-Programm. Custom Comput. Mach.}, 2019, pp. 1--4, doi: 10.1109/FCCM.2019.00010.
+
+\bibitem{icarus}
+Icarus Verilog Project, \textquotedblleft Simulation using Icarus Verilog.\textquotedblright\ [Online]. Available: \url{https://steveicarus.github.io/iverilog/usage/simulation.html}
+
+\bibitem{lattice}
+Lattice Semiconductor, \textquotedblleft iCE40 LP/HX Family Data Sheet.\textquotedblright\ [Online]. Available: \url{https://www.latticesemi.com/ice40}
+
+\bibitem{repo}
+A. Mehrotra, V. Gupta, A. Srivastava, and Abhay, \textquotedblleft SIMD vector processing unit,\textquotedblright\ project repository, 2026. [Online]. Available: \url{https://github.com/aanyamehrotra/simd-vector-processing-unit}
+\end{thebibliography}
+\end{document}

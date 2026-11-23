@@ -1,0 +1,60 @@
+name: Phase II FPGA evaluation and report
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/phase2.yml
+      - rtl/**
+      - tb/**
+      - scripts/build_phase2.py
+      - report/phase2.tex
+      - report/Phase_II_IEEE_Report.pdf
+      - evidence/simd_add_waveform.pdf
+  pull_request:
+    paths:
+      - .github/workflows/phase2.yml
+      - rtl/**
+      - tb/**
+      - scripts/build_phase2.py
+      - report/phase2.tex
+      - evidence/simd_add_waveform.pdf
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install simulator, FPGA tools and LaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog yosys nextpnr-ice40 fpga-icestorm texlive-latex-base texlive-latex-recommended texlive-pictures texlive-publishers poppler-utils
+      - name: Simulate, route and compile the report
+        run: python3 scripts/build_phase2.py
+      - name: Verify report sections and render pages
+        run: |
+          pdf=build/phase2/Phase_II_IEEE_Report.pdf
+          pdftotext "$pdf" build/phase2/report_text.txt
+          pdftoppm -r 100 -png "$pdf" build/phase2/report_page
+          for section in 'Abstract' 'LITERATURE REVIEW' 'PROPOSED SOLUTION' 'RESULTS AND DISCUSSION' 'INDIVIDUAL CONTRIBUTIONS' 'CONCLUSION' 'REFERENCES'; do
+            grep -qi "$section" build/phase2/report_text.txt
+          done
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: phase2-report-and-evidence
+          path: |
+            build/phase2/*.log
+            build/phase2/*.csv
+            build/phase2/results.json
+            build/phase2/tool_versions.txt
+            build/phase2/phase2_metrics.tex
+            build/phase2/Phase_II_IEEE_Report.pdf
+            build/phase2/report_page-*.png
+            build/phase2/report_text.txt
+            tb_simd_top.vcd
